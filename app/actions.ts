@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { adminDatabase, database, session } from "@/lib/supabase";
+import { adminDatabase, database, oauthNextCookie, session } from "@/lib/supabase";
 import { conditions, neighborhoods, offers, safePath, sorts, publicImage } from "@/lib/domain";
 import { fetchEdition } from "@/lib/catalog";
 
@@ -33,8 +33,17 @@ export async function signIn(form: FormData) {
   const db = await database();
   const origin = process.env.APP_URL || "http://localhost:3000";
   if (!db) redirect("/login?error=unconfigured");
-  const { data } = await db.auth.signInWithOAuth({provider:"google",options:{redirectTo:origin+"/auth/callback?next="+encodeURIComponent(safePath(value(form,"next")))}});
-  redirect(data.url ?? "/login?error=oauth");
+  const callback = new URL("/auth/callback", origin);
+  const { data } = await db.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: callback.href },
+  });
+  if (!data.url) redirect("/login?error=oauth");
+  const jar = await cookies();
+  jar.set(oauthNextCookie, safePath(value(form,"next")), {
+    path: "/", httpOnly: true, secure: callback.protocol === "https:", sameSite: "lax", maxAge: 600,
+  });
+  redirect(data.url);
 }
 export async function signOut() {
   await (await database())?.auth.signOut();

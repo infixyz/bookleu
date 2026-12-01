@@ -5,7 +5,7 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return response;
+  if (!url || !key || request.nextUrl.pathname === "/auth/callback") return response;
   const db = createServerClient(url, key, {
     cookies: {
       getAll: () => request.cookies.getAll(),

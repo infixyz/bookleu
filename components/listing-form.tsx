@@ -2,8 +2,8 @@ import { archiveListing,saveListing } from "@/app/actions";
 import { ActionForm,Submit } from "./action-form";
 import { CatalogPicker } from "./catalog-picker";
 import { LocationField } from "./location";
-import { conditions,label,offers,offerLabels,publicImage } from "@/lib/domain";
-type Existing={id:string;description:string;offers:string[];condition:string;pickup_id:string;delivery:boolean;price:number|null;swap_preferences:string;listing_images:{storage_path:string;sort_order:number}[];books:{title:string}|null};
+import { conditions,label,offers,offerLabels } from "@/lib/domain";
+type Existing={id:string;description:string;offers:string[];condition:string;pickup_id:string;delivery:boolean;price:number|null;swap_preferences:string;listing_images:{id:string;storage_path:string;sort_order:number}[];books:{title:string}|null};
 export function ListingForm({listing,initialArea}:{listing?:Existing;initialArea?:string}) {
   return <div className="stack">
     <section className="panel"><ActionForm action={saveListing} upload={{field:"images",bucket:"book-photos",max:5}}>
@@ -11,7 +11,7 @@ export function ListingForm({listing,initialArea}:{listing?:Existing;initialArea
       <div className="stack"><label className="field">Photos of this physical copy<input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required={!listing}/></label>
       <p className="muted">Add one to five JPG, PNG or WebP images, up to 5 MB each.</p>
       {!!listing?.listing_images?.length&&<div className="photo-strip">{listing.listing_images.sort((a,b)=>a.sort_order-b.sort_order).map(x=><label className="stack" key={x.storage_path}>
-        <img src={publicImage("book-photos",x.storage_path)!} alt="Existing copy photo"/><span className="choice"><input type="checkbox" name="keep_images" value={x.storage_path} defaultChecked/> Keep</span>
+        <img src={"/api/photos/"+x.id} alt="Existing copy photo"/><span className="choice"><input type="checkbox" name="keep_images" value={x.storage_path} defaultChecked/> Keep</span>
       </label>)}</div>}</div>
       <label className="field">Condition<select name="condition" defaultValue={listing?.condition??"good"}>{conditions.map(x=><option key={x} value={x}>{label(x)}</option>)}</select></label>
       <label className="field">Description<textarea name="description" maxLength={2000} defaultValue={listing?.description}/></label>

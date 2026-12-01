@@ -139,3 +139,5 @@ summary::-webkit-details-marker { display:none; }
 .save-wrap [role] { position:absolute; bottom:0; background:var(--surface); }
 .mini-cover { width:39px; height:55px; object-fit:cover; border-radius:4px; background:var(--soft); color:var(--wine-ink); display:grid; place-items:center; }
 :where(details[open]) > summary { margin-bottom:12px; }
+.listing-map { height: clamp(290px, 55vh, 520px); position: relative; isolation: isolate; border-radius: 10px; overflow: hidden; background: var(--soft); }
+.bookden-map-marker { display: grid; place-items: center; color: #fff8ef; background: #722a39; border: 2px solid #fff8ef; border-radius: 50%; font-weight: 700; box-shadow: 0 2px 5px #0005; }

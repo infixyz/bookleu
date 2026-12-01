@@ -33,6 +33,9 @@ set local role anon;
 select pg_temp.reject('select * from public.requests','%permission denied%');
 select pg_temp.reject('select * from public.user_settings','%permission denied%');
 select pg_temp.reject('select email from public.profiles','%does not exist%');
+select pg_temp.reject('select owner_id from public.book_listings','%permission denied%');
+select pg_temp.reject('select storage_path from public.listing_images','%permission denied%');
+select pg_temp.reject('select created_by from public.books','%permission denied%');
 select pg_temp.reject($q$select public.emit_notice(null,null,null,null,null,null,null)$q$,'%permission denied%');
 reset role;
 set local role authenticated;
@@ -71,10 +74,15 @@ select pg_temp.reject(format('select create_request(%L,%L)',:'alice_book','swap'
 select pg_temp.reject(format('select save_listing(%L,null,%L,%L,array[%L]::offer_kind[],null,%L,false,%L,array[%L])',:'bob_book','good','','swap','thamel','',
  '90000000-0000-4000-8000-000000000001/90000000-0000-4000-8000-000000000011.webp'),'%unavailable for editing%');
 select create_request(:'bob_book','swap') as swap_request \gset
+select pg_temp.reject('select owner_id from public.requests','%permission denied%');
+select pg_temp.reject('select actor_id from public.transaction_events','%permission denied%');
+select pg_temp.check_that((select counterpart is null and not incoming from request_access(:'swap_request')),'Requester cannot identify owner before acceptance');
 select pg_temp.reject(format('select create_request(%L,%L)',:'bob_book','swap'),'%duplicate key%');
 select pg_temp.reject(format('select advance_request(%L,%L)',:'swap_request','accept'),'%unavailable for the current%');
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',true);
 select pg_temp.check_that((select count(*)=1 from notifications where related_entity_id=:'swap_request' and type='request'),'Owner receives swap notification');
+select pg_temp.check_that((select counterpart is null and incoming from request_access(:'swap_request')),'Owner cannot identify requester before acceptance');
+select pg_temp.check_that((select id=:'alice_book' from request_swap_options(:'swap_request')),'Owner sees eligible titles without identity');
 select pg_temp.check_that(advance_request(:'swap_request','propose',:'alice_book')='proposed','Owner proposes requester book');
 select pg_temp.check_that(advance_request(:'gift_request','accept')='accepted','Owner accepts giveaway request');
 select pg_temp.check_that(advance_request(:'gift_request','confirm')='accepted','One confirmation is insufficient');
@@ -83,11 +91,13 @@ select pg_temp.check_that(advance_request(:'gift_request','confirm')='completed'
 select pg_temp.check_that((select status='given_away' from book_listings where id=:'gift_book'),'Giveaway listing leaves active availability');
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001',true);
 select pg_temp.check_that(advance_request(:'swap_request','accept')='accepted','Requester accepts proposed swap');
+select pg_temp.check_that((select counterpart='90000000-0000-4000-8000-000000000002' from request_access(:'swap_request')),'Requester can identify counterpart after acceptance');
 select c.id as chat from conversations c join transactions t on t.id=c.transaction_id where t.request_id=:'swap_request' \gset
 select pg_temp.check_that((select count(*)=2 from book_listings where id in (:'alice_book',:'bob_book') and status='reserved'),'Both listings are reserved atomically');
 select send_message(:'chat','Meet at the library?');
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003',true);
 select pg_temp.check_that((select count(*)=0 from messages where conversation_id=:'chat'),'Third parties cannot read chat');
+select pg_temp.check_that((select count(*)=0 from request_access(:'swap_request')),'Unrelated users cannot identify either participant');
 select pg_temp.reject(format('select send_message(%L,%L)',:'chat','unauthorized'),'%Messaging unavailable%');
 select pg_temp.reject(format('select advance_request(%L,%L)',:'swap_request','cancel'),'%Request unavailable%');
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',true);

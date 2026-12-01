@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BookOpen, Bell, Compass, Heart, Library, Mail, MapPin, Moon, Plus, Search, UserRound } from "lucide-react";
 import { session } from "@/lib/supabase";
 import { ThemeButton } from "@/components/theme";
+import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

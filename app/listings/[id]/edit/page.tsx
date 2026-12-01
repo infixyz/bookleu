@@ -3,8 +3,11 @@ import { requireAccount } from "@/lib/page-data";
 import { ListingForm } from "@/components/listing-form";
 export default async function Edit({params}:{params:Promise<{id:string}>}) {
   const {id}=await params;
-  const {db,user}=await requireAccount("/listings/"+id+"/edit");
-  const {data}=await db.from("book_listings").select("*,books(title),listing_images(storage_path,sort_order)").eq("id",id).eq("owner_id",user.id).eq("status","active").maybeSingle();
+  const {db}=await requireAccount("/listings/"+id+"/edit");
+  const owned=await db.rpc("own_listings",{target:id});
+  if(!owned.data?.length) notFound();
+  const {data}=await db.from("book_listings").select("id,description,offers,condition,pickup_id,delivery,price,swap_preferences,books(title)").eq("id",id).eq("status","active").maybeSingle();
   if(!data) notFound();
-  return <div className="shell page page-narrow stack"><h1>Edit listing</h1><ListingForm listing={data as never}/></div>;
+  const photos=await db.rpc("own_listing_photos",{target:id});
+  return <div className="shell page page-narrow stack"><h1>Edit listing</h1><ListingForm listing={{...data,listing_images:photos.data??[]} as never}/></div>;
 }

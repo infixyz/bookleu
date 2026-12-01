@@ -6,17 +6,20 @@ import { Operation,RatingFields } from "@/components/operation";
 export default async function RequestDetail({params}:{params:Promise<{id:string}>}) {
   const {id}=await params;
   const next="/requests/"+id;
-  const {db,user}=await requireAccount(next);
-  const {data:r}=await db.from("requests").select("*,book_listings(books(title))").eq("id",id).maybeSingle();
+  const {db}=await requireAccount(next);
+  const {data:r}=await db.from("requests").select("id,listing_id,request_type,status,asking_price,book_listings(books(title))").eq("id",id).maybeSingle();
   if(!r) notFound();
-  const owner=r.owner_id===user.id;
-  const other=owner?r.requester_id:r.owner_id;
+  const access=await db.rpc("request_access",{target:id}).single();
+  const permissions=access.data as {incoming:boolean;counterpart:string|null}|null;
+  if(!permissions) notFound();
+  const owner=permissions.incoming;
+  const other=permissions.counterpart;
   const canPropose=owner&&r.request_type==="swap"&&r.status==="pending";
   const [profile,proposal,transaction,options,history]=await Promise.all([
-    db.from("profiles").select("display_name,username").eq("id",other).maybeSingle(),
+    other?db.from("profiles").select("display_name,username").eq("id",other).maybeSingle():null,
     db.from("swap_proposals").select("offered_listing_id,book_listings(books(title))").eq("request_id",id).maybeSingle(),
     db.from("transactions").select("*,conversations(id)").eq("request_id",id).maybeSingle(),
-    canPropose?db.from("book_listings").select("id,books(title)").eq("owner_id",r.requester_id).eq("status","active").contains("offers",["swap"]).limit(100):null,
+    canPropose?db.rpc("request_swap_options",{target:id}):null,
     db.from("transaction_events").select("id,event_type,created_at").eq("request_id",id).order("created_at"),
   ]);
   type Title={books:{title:string}|null};
@@ -30,11 +33,11 @@ export default async function RequestDetail({params}:{params:Promise<{id:string}
   return <div className="shell page page-narrow stack">
     <Link href="/requests" className="muted">← My requests</Link>
     <section className="panel stack"><div className="cluster"><span className="tag">{label(r.request_type)}</span><span className="tag">{label(r.status)}</span></div><h1>{title}</h1>
-    {profile.data?.username&&<Link href={"/u/"+profile.data.username}>{profile.data.display_name} · @{profile.data.username}</Link>}
+    {profile?.data?.username&&<Link href={"/u/"+profile?.data.username}>{profile?.data.display_name} · @{profile?.data.username}</Link>}
     {swapTitle&&<p><strong>Proposed exchange</strong> · {swapTitle} for {title}</p>}
     {r.asking_price&&<p>{priceLabel(r.asking_price)} · Arrange payment directly with the reader. BookDen does not guarantee payment or delivery.</p>}
     {canPropose&&(options?.data?.length?<Operation id={id} action="propose" next={next} button="Propose this exchange"><label className="field">Choose a book from the requester’s swap listings
-      <select name="offered" defaultValue="" required><option value="" disabled>Choose a book</option>{options.data.map(x=><option key={x.id} value={x.id}>{(x.books as unknown as {title:string})?.title??"Book"}</option>)}</select></label></Operation>:
+      <select name="offered" defaultValue="" required><option value="" disabled>Choose a book</option>{options.data.map((x:{id:string;title:string})=><option key={x.id} value={x.id}>{x.title}</option>)}</select></label></Operation>:
       <p className="muted">The requester has no available swap listings right now.</p>)}
     <div className="cluster">{canAccept&&<Operation id={id} action="accept" next={next} button={r.request_type==="swap"?"Accept exchange":"Accept request"}/>}
       {pending&&<><Operation id={id} action="decline" next={next} button="Decline" outline/><Operation id={id} action="cancel" next={next} button="Cancel request" outline/></>}

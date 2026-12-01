@@ -8,11 +8,13 @@ export default async function Conversation({params}:{params:Promise<{id:string}>
   const {id}=await params;
   const next="/messages/"+id;
   const {db,user}=await requireAccount(next);
-  const {data:c}=await db.from("conversations").select("id,transactions(id,status,requests(id,owner_id,requester_id,request_type,book_listings(books(title))))").eq("id",id).maybeSingle();
-  const t=c?.transactions as unknown as {id:string;status:string;requests:{id:string;owner_id:string;requester_id:string;request_type:string;book_listings:{books:{title:string}}|null}}|null;
+  const {data:c}=await db.from("conversations").select("id,transactions(id,status,requests(id,request_type,book_listings(books(title))))").eq("id",id).maybeSingle();
+  const t=c?.transactions as unknown as {id:string;status:string;requests:{id:string;request_type:string;book_listings:{books:{title:string}}|null}}|null;
   if(!c||!t?.requests) notFound();
   const r=t.requests;
-  const other=r.owner_id===user.id?r.requester_id:r.owner_id;
+  const access=await db.rpc("request_access",{target:r.id}).single();
+  const other=(access.data as {counterpart:string|null}|null)?.counterpart;
+  if(!other) notFound();
   const [messages,block]=await Promise.all([
     db.from("messages").select("id,sender_id,body,created_at,read_at").eq("conversation_id",id).order("created_at",{ascending:false}).limit(100),
     db.from("blocks").select("blocked_id").eq("blocker_id",user.id).eq("blocked_id",other).maybeSingle(),

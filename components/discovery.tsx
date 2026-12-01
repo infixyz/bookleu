@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { ArrowDown, ArrowLeftRight, BookOpen, Compass, Gift, MapPin, Search, SlidersHorizontal, Tag } from "lucide-react";
 import { setDiscovery } from "@/app/actions";
+import { ListingMap } from "./listing-map";
 import { BookCards, type DiscoveryListing } from "./cards";
 import { LocationField } from "./location";
 import { Button } from "./ui/button";
@@ -32,7 +33,7 @@ export async function Discovery({params,searchPage=false}:{params:Params;searchP
   const searchTerm=term.replace(/[%_]/g,"").trim();
   const [results,byName,byUsername]=await Promise.all([
     db?.rpc("discover_books",{area:area||null,radius:Math.round(radius),ordering:sort,term,mode:mode??null,category:str("genre"),book_language:str("language"),
-      quality:quality??null,minimum:Number(str("min"))||null,maximum:Number(str("max"))||null,author:str("author"),follow_only:str("following")==="yes",page_offset:offset,availability,saved_only:str("saved")==="yes"}),
+      quality:quality??null,minimum:Number(str("min"))||null,maximum:Number(str("max"))||null,author:str("author"),page_offset:offset,availability,saved_only:str("saved")==="yes"}),
     db&&searchTerm?db.from("profiles").select("username,display_name").not("username","is",null).ilike("display_name","%"+searchTerm+"%").limit(8):null,
     db&&searchTerm?db.from("profiles").select("username,display_name").ilike("username","%"+searchTerm.replace(/^@/,"")+"%").limit(8):null,
   ]);
@@ -59,12 +60,12 @@ export async function Discovery({params,searchPage=false}:{params:Params;searchP
       <div className="filters"><div className="tabs">
         <Link className={"pill"+(!mode?" active":"")} href={link({mode:"",offset:""})+"#discover"}><BookOpen size={14}/> All books</Link>
         {([[ "sale",Tag ],[ "swap",ArrowLeftRight ],[ "giveaway",Gift ]] as const).map(([kind,Icon])=><Link key={kind} className={"pill"+(mode===kind?" active":"")} href={link({mode:kind,offset:""})+"#discover"}><Icon size={14}/> {offerLabels[kind]}</Link>)}
-        {user&&<Link className={"pill"+(str("following")==="yes"?" active":"")} href={link({following:str("following")==="yes"?"":"yes",offset:""})+"#discover"}>Following</Link>}
       </div>
       <form className="filter-tools" action={setDiscovery}><input type="hidden" name="next" value={link({offset:"",location:""})}/><label className="sr-only" htmlFor="sort">Sort listings</label><select id="sort" name="sort" defaultValue={sort}>{sorts.map(x=><option key={x} value={x}>{sortLabels[x]}</option>)}</select><Button variant="outline">Sort</Button></form></div>
+      <div className="cluster mb-3" aria-label="Listing view"><Link className={"pill"+(str("view")!=="map"?" active":"")} href={link({view:""})+"#discover"}>Grid</Link><Link className={"pill"+(str("view")==="map"?" active":"")} href={link({view:"map"})+"#discover"}>Map</Link></div>
       <details className="filter-panel"><summary className="button button-outline"><SlidersHorizontal size={16}/> More filters</summary>
         <form action={path+"#discover"} className="panel stack mt-2">
-        {["q","mode","sort","following","saved"].map(k=>str(k)&&<input key={k} type="hidden" name={k} value={str(k)}/>)}
+        {["q","mode","sort","view","saved"].map(k=>str(k)&&<input key={k} type="hidden" name={k} value={str(k)}/>)}
         <div className="grid2">
           <label className="field">Radius (km)<input name="radius" type="number" min={1} max={250} defaultValue={radius}/></label>
           <label className="field">Condition<select name="quality" defaultValue={quality??""}><option value="">Any condition</option>{conditions.map(x=><option key={x} value={x}>{label(x)}</option>)}</select></label>
@@ -75,7 +76,7 @@ export async function Discovery({params,searchPage=false}:{params:Params;searchP
         </div><div className="cluster"><Button>Apply filters</Button><Link className="button button-ghost" href={path+"#discover"}>Clear filters</Link></div></form>
       </details>
       {!!readers.length&&<section className="panel stack mb-4"><h3>Readers</h3><div className="cluster">{readers.map(r=><Link key={r.username} className="pill" href={"/u/"+r.username}>{r.display_name} · @{r.username}</Link>)}</div></section>}
-      {items.length?<BookCards items={items} viewer={!!user} next={link({})}/>:<div className="empty"><div><div className="empty-icon"><BookOpen size={26}/></div>
+      {items.length?(str("view")==="map"?<ListingMap items={items.map(({id,title,pickup_id})=>({id,title,pickup_id}))} origin={area}/>:<BookCards items={items} viewer={!!user} next={link({})}/>):<div className="empty"><div><div className="empty-icon"><BookOpen size={26}/></div>
         <h3>{!db?"The shelves are still empty":results?.error?"Listings are unavailable":term?"No matching listings":"No books on this shelf yet"}</h3>
         <p>{!db?"Connect Supabase to browse and publish real listings.":results?.error?"Try again in a moment.":term?"Try a different title, author, or ISBN, or change your filters.":"Try a wider radius or list a book for another reader."}</p>
         {db&&!results?.error&&<Link className="button button-outline" href={term?path+"#discover":"/listings/new"}>{term?"Clear search":"List a book"}</Link>}</div></div>}

@@ -2,20 +2,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookOpen, MapPin } from "lucide-react";
 import { session } from "@/lib/supabase";
-import { label,neighborhoods,offerLabels,priceLabel,publicImage,safeCover } from "@/lib/domain";
+import { label,neighborhoods,offerLabels,priceLabel,safeCover } from "@/lib/domain";
 import { Operation,RatingFields } from "@/components/operation";
 export default async function BookDetail({params}:{params:Promise<{id:string}>}) {
   const {id}=await params;
   const {db,user}=await session();
   if(!db) notFound();
-  const {data:l}=await db.from("book_listings").select("*,books(*),profiles(username,display_name),listing_images(storage_path,sort_order)").eq("id",id).maybeSingle();
+  const {data:l}=await db.from("book_listings").select("id,book_id,condition,description,offers,price,pickup_id,delivery,swap_preferences,status,books(title,authors,description,cover_url,edition,language,publisher,publication_year,isbn_10,isbn_13),listing_images(id,sort_order)").eq("id",id).maybeSingle();
   if(!l||!l.books) notFound();
   const book=l.books as unknown as {title:string;authors:string[];description:string|null;cover_url:string|null;edition:string|null;language:string|null;publisher:string|null;publication_year:number|null;isbn_10:string|null;isbn_13:string|null};
-  const owner=l.profiles as unknown as {username:string|null;display_name:string}|null;
-  const images=(l.listing_images as {storage_path:string;sort_order:number}[]).sort((a,b)=>a.sort_order-b.sort_order).map(i=>publicImage("book-photos",i.storage_path)!);
-  const [wishlist,reviews]=await Promise.all([user?db.from("wishlists").select("book_id").eq("user_id",user.id).eq("book_id",l.book_id).maybeSingle():null,
+  const images=(l.listing_images as {id:string;sort_order:number}[]).sort((a,b)=>a.sort_order-b.sort_order).map(i=>"/api/photos/"+i.id);
+  const [wishlist,reviews,owned]=await Promise.all([user?db.from("wishlists").select("book_id").eq("user_id",user.id).eq("book_id",l.book_id).maybeSingle():null,
     db.from("book_reviews").select("rating,review,reviewer_id,profiles(display_name)").eq("book_id",l.book_id).order("created_at",{ascending:false}).limit(20),
-    user&&l.owner_id!==user.id?db.rpc("record_view",{target:id}):null,
+    user?db.rpc("own_listings",{target:id}):null,
+    user?db.rpc("record_view",{target:id}):null,
   ]);
   const next="/books/"+id;
   return <div className="shell page stack">
@@ -28,10 +28,9 @@ export default async function BookDetail({params}:{params:Promise<{id:string}>})
       <h1>{book.title}</h1><p className="muted">{book.authors.join(", ")}</p>
       {l.price&&<strong>{priceLabel(l.price)}</strong>}
       <div className="cluster"><MapPin size={17}/>{neighborhoods.find(n=>n[0]===l.pickup_id)?.[1]} · {label(l.condition)}{l.delivery&&" · Delivery available"}</div>
-      {owner?.username&&<Link className="button button-outline justify-self-start" href={"/u/"+owner.username}>Listed by {owner.display_name}</Link>}
       <p>{l.description}</p>
       {l.swap_preferences&&<p><strong>Swap preferences</strong><br/>{l.swap_preferences}</p>}
-      {l.status==="active"&&(l.owner_id===user?.id?<Link className="button button-primary justify-self-start" href={"/listings/"+id+"/edit"}>Edit listing</Link>:
+      {l.status==="active"&&(!!owned?.data?.length?<Link className="button button-primary justify-self-start" href={"/listings/"+id+"/edit"}>Edit listing</Link>:
         user?<div className="cluster">{(l.offers as string[]).map(x=><Operation key={x} id={id} action="request" next={next} button={x==="sale"?"Request to buy":x==="swap"?"Request swap":"Request book"}><input type="hidden" name="kind" value={x}/></Operation>)}</div>:
         <Link className="button button-primary justify-self-start" href={"/login?next="+encodeURIComponent(next)}>Sign in to request</Link>)}
       {l.offers.includes("sale")&&<p className="muted">Payment and delivery are arranged directly with the reader. BookDen does not guarantee either.</p>}

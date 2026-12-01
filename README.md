@@ -1,6 +1,6 @@
-# BookDen
+# Bookleu
 
-BookDen is a neighborhood marketplace for secondhand physical books. Readers can list copies for sale, swap, or giveaway, manage a public or private bookshelf, and coordinate accepted exchanges through private chat.
+Bookleu is a neighborhood marketplace for secondhand physical books. Readers can list copies for sale, swap, or giveaway, manage a public or private bookshelf, and coordinate accepted exchanges through private chat.
 
 ## Local development
 
@@ -58,6 +58,6 @@ For a live smoke test, sign in with two Google test accounts, publish swap listi
 - The browser suggests a predefined neighborhood within supported launch areas in Nepal. Exact GPS coordinates never leave the browser. Distances use PostGIS against neighborhood centers. The Discover map shows pins at those same centers for the currently displayed listings and uses OpenStreetMap tiles.
 - Nearest First is the default. Recently Added sorts by listing date. For You adds 5 points for a matching genre, 3 for language, 8 for a wishlist match, and 3 for bookshelf overlap in genre or author, then subtracts one point per 5 km. Trending uses seven days of distinct engagement, with one point per viewer, three per saver, and five per requester. Ties use newest first and stable listing ID order.
 - Sales and giveaways move from pending to accepted when the owner agrees. Swaps go through pending and proposed, then accepted when the requester agrees to the owner's chosen listing. Accepting locks the listed copies and reserves them in one database transaction.
-- Completion requires both confirmations. Either participant can cancel an accepted exchange before either confirmation. Once a participant confirms, an unresolved issue can be disputed. Disputed copies remain reserved until moderation. Payments and delivery are arranged between readers. BookDen provides no payment processing or delivery guarantee.
+- Completion requires both confirmations. Either participant can cancel an accepted exchange before either confirmation. Once a participant confirms, an unresolved issue can be disputed. Disputed copies remain reserved until moderation. Payments and delivery are arranged between readers. Bookleu provides no payment processing or delivery guarantee.
 - Chat is scoped to accepted transactions. Participants can read historical messages. Sending is disabled when an exchange closes or either participant blocks the other. Private database rows are protected by grants and RLS, with explicit participant checks in write procedures.
 - Photos are resized and re-encoded on upload to remove image metadata and reduce payload size. Listing photos are served through opaque URLs. Avatars are public. Listing ownership stays private until the exchange is accepted. Public profiles and Discover filters do not group marketplace listings by reader. Account deletion clears public profile fields, archives listings, removes private preferences, and disables the account. Transaction and conversation records are retained for counterparties and moderation.

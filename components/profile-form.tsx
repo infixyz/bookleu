@@ -12,7 +12,7 @@ export function ProfileForm({profile,settings,onboarding}:{profile:Profile;setti
     <label className="field">Bio<textarea name="bio" defaultValue={profile.bio} maxLength={500}/></label>
     <label className="field">Profile photo<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp"/></label>
     <LocationField initial={settings.location_id??""}/>
-    <p className="muted">BookDen saves the neighborhood you confirm. GPS coordinates stay in your browser.</p>
+    <p className="muted">Bookleu saves the neighborhood you confirm. GPS coordinates stay in your browser.</p>
     <div className="grid2"><label className="field">Preferred genres<input name="genres" placeholder="Fiction, history" defaultValue={settings.genres.join(", ")}/></label>
     <label className="field">Preferred languages<input name="languages" placeholder="eng, nep" defaultValue={settings.languages.join(", ")}/></label></div>
     <label className="field">Reading interests<textarea name="interests" maxLength={500} defaultValue={settings.interests}/></label>

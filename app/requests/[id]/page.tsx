@@ -35,7 +35,7 @@ export default async function RequestDetail({params}:{params:Promise<{id:string}
     <section className="panel stack"><div className="cluster"><span className="tag">{label(r.request_type)}</span><span className="tag">{label(r.status)}</span></div><h1>{title}</h1>
     {profile?.data?.username&&<Link href={"/u/"+profile?.data.username}>{profile?.data.display_name} · @{profile?.data.username}</Link>}
     {swapTitle&&<p><strong>Proposed exchange</strong> · {swapTitle} for {title}</p>}
-    {r.asking_price&&<p>{priceLabel(r.asking_price)} · Arrange payment directly with the reader. BookDen does not guarantee payment or delivery.</p>}
+    {r.asking_price&&<p>{priceLabel(r.asking_price)} · Arrange payment directly with the reader. Bookleu does not guarantee payment or delivery.</p>}
     {canPropose&&(options?.data?.length?<Operation id={id} action="propose" next={next} button="Propose this exchange"><label className="field">Choose a book from the requester’s swap listings
       <select name="offered" defaultValue="" required><option value="" disabled>Choose a book</option>{options.data.map((x:{id:string;title:string})=><option key={x.id} value={x.id}>{x.title}</option>)}</select></label></Operation>:
       <p className="muted">The requester has no available swap listings right now.</p>)}

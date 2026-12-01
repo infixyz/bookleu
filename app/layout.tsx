@@ -7,7 +7,7 @@ import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "BookDen — Find books near you", template: "%s · BookDen" },
+  title: { default: "Bookleu — Find books near you", template: "%s · Bookleu" },
   description: "Discover, swap and share secondhand books with readers in your neighborhood.",
 };
 
@@ -17,7 +17,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return <html lang="en" suppressHydrationWarning><body>
     <script dangerouslySetInnerHTML={{__html:"try{document.documentElement.dataset.theme=localStorage.getItem('bookden-theme')||'light'}catch{}"}} />
     <header className="site-header"><div className="shell header-inner">
-      <Link className="brand" href="/" aria-label="BookDen home"><span className="brand-icon"><BookOpen size={23}/></span>BookDen<span className="brand-dot">.</span></Link>
+      <Link className="brand" href="/" aria-label="Bookleu home"><span className="brand-icon"><BookOpen size={23}/></span>Bookleu<span className="brand-dot">.</span></Link>
       <nav className="desktop-nav" aria-label="Main">
         <Link className="nav-active" href="/"><Compass size={16}/> Discover</Link>
         <Link href="/search"><Search size={16}/> Search</Link>
@@ -35,7 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     </div></header>
     <main>{children}</main>
     <footer className="site-footer"><div className="shell footer-inner">
-      <Link href="/" className="brand"><span className="brand-icon"><BookOpen size={19}/></span>BookDen<span className="brand-dot">.</span></Link>
+      <Link href="/" className="brand"><span className="brand-icon"><BookOpen size={19}/></span>Bookleu<span className="brand-dot">.</span></Link>
       <span>Good books deserve another chapter.</span>
       <div><Link href="/?location=choose"><MapPin size={16}/> Change location</Link><Link href="/shelf?tab=wishlist"><Heart size={16}/> Wishlist</Link></div>
     </div></footer>

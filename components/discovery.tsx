@@ -52,7 +52,7 @@ export async function Discovery({params,searchPage=false}:{params:Params;searchP
       <label className="field">Discovery radius (km)<input name="radius" type="number" min="1" max="250" required defaultValue={radius}/></label><div><Button>Confirm location</Button></div></form></section>}
     <section id="discover" className="discovery">
       <div className="section-head"><div><span className="eyebrow"><Compass size={15}/> Discover</span>
-      {searchPage?<h1>Search BookDen</h1>:<h2>Find your next read</h2>}
+      {searchPage?<h1>Search Bookleu</h1>:<h2>Find your next read</h2>}
       <p>{areaLabel?`Browsing within ${radius} km of ${areaLabel}.`:"Browse books for sale, swap, or giveaway."}</p></div>
       <Link className="button button-outline" href={locationLink}><MapPin size={16}/>{areaLabel??"Choose location"}</Link></div>
       <form className="search-form" action={path+"#discover"}><label className="search-input"><Search size={19}/><input type="search" name="q" aria-label="Search books and readers" defaultValue={term} maxLength={120} placeholder="Search titles, authors, ISBNs, or readers…"/></label>

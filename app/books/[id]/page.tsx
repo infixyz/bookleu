@@ -33,7 +33,7 @@ export default async function BookDetail({params}:{params:Promise<{id:string}>})
       {l.status==="active"&&(!!owned?.data?.length?<Link className="button button-primary justify-self-start" href={"/listings/"+id+"/edit"}>Edit listing</Link>:
         user?<div className="cluster">{(l.offers as string[]).map(x=><Operation key={x} id={id} action="request" next={next} button={x==="sale"?"Request to buy":x==="swap"?"Request swap":"Request book"}><input type="hidden" name="kind" value={x}/></Operation>)}</div>:
         <Link className="button button-primary justify-self-start" href={"/login?next="+encodeURIComponent(next)}>Sign in to request</Link>)}
-      {l.offers.includes("sale")&&<p className="muted">Payment and delivery are arranged directly with the reader. BookDen does not guarantee either.</p>}
+      {l.offers.includes("sale")&&<p className="muted">Payment and delivery are arranged directly with the reader. Bookleu does not guarantee either.</p>}
       {user&&<Operation id={l.book_id} action={wishlist?.data?"unwishlist":"wishlist"} next={next} button={wishlist?.data?"Remove from wishlist":"Save to wishlist"} outline/>}
     </section></div>
     <div className="detail-grid"><section className="panel stack"><h2>About this edition</h2>

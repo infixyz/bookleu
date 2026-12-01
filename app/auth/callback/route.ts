@@ -4,12 +4,13 @@ import { oauthNextCookie } from "@/lib/supabase";
 import { safePath } from "@/lib/domain";
 
 export async function GET(request: NextRequest) {
-  const origin = process.env.APP_URL || request.nextUrl.origin;
   const code = request.nextUrl.searchParams.get("code");
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const response = NextResponse.redirect(new URL("/login?error=oauth", origin));
-  response.headers.set("Cache-Control", "private, no-store");
+  const response = new NextResponse(null, {
+    status: 307,
+    headers: { Location: "/login?error=oauth", "Cache-Control": "private, no-store" },
+  });
   response.cookies.delete(oauthNextCookie);
   if (!url || !key || !code) return response;
 
@@ -23,7 +24,11 @@ export async function GET(request: NextRequest) {
   });
   const auth = await db.auth.exchangeCodeForSession(code);
   if (auth.error) {
-    console.warn("Google sign-in session exchange failed", auth.error.code ?? "unknown");
+    const errorCode = auth.error.code;
+    console.warn("Google sign-in session exchange failed", errorCode ?? "unknown");
+    if (errorCode === "pkce_code_verifier_not_found" || errorCode === "bad_code_verifier") {
+      response.headers.set("Location", "/login?error=oauth_session");
+    }
     return response;
   }
   if (!auth.data.user?.email_confirmed_at) {
@@ -32,6 +37,6 @@ export async function GET(request: NextRequest) {
   }
   const {data} = await db.from("profiles").select("username").eq("id", auth.data.user.id).maybeSingle();
   const next = request.cookies.get(oauthNextCookie)?.value ?? request.nextUrl.searchParams.get("next");
-  response.headers.set("Location", new URL(data?.username ? safePath(next) : "/onboarding", origin).href);
+  response.headers.set("Location", data?.username ? safePath(next) : "/onboarding");
   return response;
 }

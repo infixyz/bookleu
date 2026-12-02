@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { session } from "@/lib/supabase";
-import { searchOpenLibrary } from "@/lib/catalog";
+import { searchIsbnDb, searchOpenLibrary } from "@/lib/catalog";
 export async function GET(request:Request) {
   const term=new URL(request.url).searchParams.get("q")?.trim()??"";
   if (term.length<2||term.length>120) return NextResponse.json({suggestions:[]});
@@ -12,8 +12,11 @@ export async function GET(request:Request) {
   const [local,external]=await Promise.all([db.rpc("local_book_search",{term}),searchOpenLibrary(term)]);
   const rows=(local?.data??[]) as {id:string;external_id:string|null;title:string;authors:string[];cover_url:string|null;edition:string|null;publication_year:number|null;isbn_13:string|null}[];
   const known=new Set(rows.map(b=>b.external_id));
+  const knownIsbns=new Set(rows.map(b=>b.isbn_13));
+  const fallback=external.length ? [] : await searchIsbnDb(term);
   return NextResponse.json({suggestions:[
     ...rows.map(b=>({id:b.id,title:b.title,authors:b.authors,cover_url:b.cover_url,edition:[b.edition,b.publication_year,b.isbn_13].filter(Boolean).join(" · ")})),
     ...external.filter(x=>!known.has(x.external_id??null)),
+    ...fallback.filter(x=>!knownIsbns.has(x.isbnDb?.isbn??null)),
   ].slice(0,16)});
 }

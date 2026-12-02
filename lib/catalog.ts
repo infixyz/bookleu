@@ -1,10 +1,12 @@
 const base = "https://openlibrary.org";
-const opts = { signal: AbortSignal.timeout(5500), next: { revalidate: 86400 } };
 type OpenBook = { key?:string;title?:string;authors?:{key?:string;name?:string}[];isbn_10?:string[];isbn_13?:string[];languages?:{key?:string}[];publishers?:string[];publish_date?:string;subjects?:string[];covers?:number[];description?:string|{value?:string};works?:{key?:string}[];edition_name?:string };
-export type Suggestion = { id?:string;external_id?:string;title:string;authors:string[];cover_url?:string|null;edition?:string };
+export type Suggestion = {
+  id?: string; external_id?: string; title: string; authors: string[]; cover_url?: string | null; edition?: string;
+  isbnDb?: { isbn: string; language: string; year: string; edition: string; publisher: string };
+};
 async function json<T>(path:string):Promise<T|null> {
   try {
-    const response=await fetch(base+path,opts);
+    const response=await fetch(base+path,{ signal: AbortSignal.timeout(3500), next: { revalidate: 86400 } });
     return response.ok?await response.json():null;
   } catch { return null; }
 }
@@ -17,7 +19,7 @@ export async function searchOpenLibrary(term:string):Promise<Suggestion[]> {
   const found=await json<{docs?:Doc[]}>(`/search.json?${params}`);
   const suggestions:Suggestion[]=[];
   for (const work of found?.docs??[]) {
-    const editions = work.editions?.docs?.slice(0,3) ?? (work.edition_key??[]).slice(0,1).map(key=>({key,title:work.title,publish_date:undefined,isbn:undefined}));
+    const editions = work.editions?.docs?.length ? work.editions.docs.slice(0,3) : (work.edition_key??[]).slice(0,1).map(key=>({key,title:work.title,publish_date:undefined,isbn:undefined}));
     for (const edition of editions) {
       const id=edition.key?.split("/").at(-1);
       if (!id||!/^OL\d+M$/.test(id)||suggestions.some(s=>s.external_id===id)) continue;
@@ -45,4 +47,42 @@ export async function fetchEdition(id:string) {
     description:clean(typeof desc==="object"?desc.value:desc,4000)||null,cover_url:cover(numeric(b.covers?.[0]??work?.covers?.[0])),
     external_source:"open_library",external_id:id,
   };
+}
+
+function isbn(value: unknown) {
+  const input = clean(value, 60).replace(/[\s-]/g,"").toUpperCase();
+  return /^(?:[0-9]{9}[0-9X]|[0-9]{13})$/.test(input) ? input : "";
+}
+
+export async function searchIsbnDb(term: string): Promise<Suggestion[]> {
+  const key = process.env.ISBNDB_API_KEY;
+  if (!key) return [];
+  const exact = isbn(term);
+  const path = exact ? "/book/" + exact : "/books/" + encodeURIComponent(term) + "?page=1&pageSize=8";
+  try {
+    const response = await fetch("https://api2.isbndb.com" + path, {
+      headers: { Authorization: key, Accept: "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(2800),
+      next: { revalidate: 86400 },
+    });
+    if (!response.ok) return [];
+    const payload = await response.json();
+    const records = exact ? [payload.book] : Array.isArray(payload.books) ? payload.books : [];
+    const results: Suggestion[] = [];
+    for (const record of records.slice(0,8)) {
+      const title = clean(record?.title,250);
+      const number = isbn(record?.isbn13) || isbn(record?.isbn);
+      if (!title || !number || results.some(book => book.isbnDb?.isbn === number)) continue;
+      const authors = Array.isArray(record.authors) ? record.authors.slice(0,15).map((name: unknown) => clean(name,80)).filter(Boolean) : [];
+      const year = String(record.date_published ?? "").match(/^([12][0-9]{3})(?:[-T]|$)/)?.[1] ?? "";
+      results.push({
+        title, authors, edition: [year,number].filter(Boolean).join(" · "),
+        isbnDb: { isbn:number, year, language:clean(record.language,60), edition:clean(record.edition,100), publisher:clean(record.publisher,120) },
+      });
+    }
+    return results;
+  } catch {
+    return [];
+  }
 }

@@ -141,3 +141,10 @@ summary::-webkit-details-marker { display:none; }
 :where(details[open]) > summary { margin-bottom:12px; }
 .listing-map { height: clamp(290px, 55vh, 520px); position: relative; isolation: isolate; border-radius: 10px; overflow: hidden; background: var(--soft); }
 .bookden-map-marker { display: grid; place-items: center; color: #fff8ef; background: #722a39; border: 2px solid #fff8ef; border-radius: 50%; font-weight: 700; box-shadow: 0 2px 5px #0005; }
+
+.search-autocomplete { position: relative; min-width: 0; }
+.search-suggestions { position: absolute; top: calc(100% + 4px); inset-inline: 0; z-index: 12; list-style: none; margin: 0; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 8px 22px #0002; }
+.search-suggestions li { display: flex; align-items: center; gap: 10px; padding: 8px 11px; border-radius: 6px; cursor: pointer; }
+.search-suggestions li svg { flex: none; color: var(--muted); }
+.search-suggestions li:hover, .search-suggestions li[aria-selected="true"] { background: var(--soft); }
+.search-suggestions small { display: block; color: var(--muted); }

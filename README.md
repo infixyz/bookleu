@@ -28,8 +28,9 @@ cp .env.example .env.local
 | `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID`, `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` | Local Supabase CLI Google provider settings |
 | `RESEND_API_KEY`, `RESEND_FROM` | Optional transactional email credentials and verified sender |
 | `CRON_SECRET` | Random secret authorizing the email job |
+| `ISBNDB_API_KEY` | Optional server-only ISBNdb API key for catalog suggestions |
 
-Open Library lookup requires outbound HTTPS to `openlibrary.org`; remote cover art uses `covers.openlibrary.org`. Manual entry remains available when lookup is unavailable. Resend requires outbound HTTPS to `api.resend.com`. Email is optional for development. In-app notifications are written in the transaction that creates the event.
+Open Library lookup requires outbound HTTPS to `openlibrary.org`; remote cover art uses `covers.openlibrary.org`. If Open Library finds no editions, the catalog can use ISBNdb when `ISBNDB_API_KEY` is configured and outbound HTTPS to `api2.isbndb.com` is available. Choose an ISBNdb result to prefill editable book details. Marketplace autocomplete searches existing listings. Manual entry remains available when lookup is unavailable. Resend requires outbound HTTPS to `api.resend.com`. Email is optional for development. In-app notifications are written in the transaction that creates the event.
 
 ## Tests
 

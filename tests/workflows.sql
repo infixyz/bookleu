@@ -24,6 +24,9 @@ insert into books(id,title,authors,isbn_13,genres,language) values
  ('90000000-0000-4000-8000-000000000011','Atomic Habits',array['James Clear'],'9780735211292',array['Habits'],'eng'),
  ('90000000-0000-4000-8000-000000000012','Norwegian Wood',array['Haruki Murakami'],null,array['Fiction'],'eng'),
  ('90000000-0000-4000-8000-000000000013','Mountain Stories',array['A Reader'],null,array['History'],'nep');
+update books set external_source='isbndb',external_id='9780156012195',cover_url='https://images.isbndb.com/covers/21/95/9780156012195.jpg'
+where id='90000000-0000-4000-8000-000000000013';
+
 
 insert into storage.objects(bucket_id,name) values
  ('book-photos','90000000-0000-4000-8000-000000000001/90000000-0000-4000-8000-000000000011.webp'),
@@ -49,8 +52,16 @@ select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002'
 select pg_temp.check_that((select count(*)=0 from bookshelf_entries),'Private shelf is hidden');
 select save_listing(null,'90000000-0000-4000-8000-000000000012','good','Physical copy',array['sale','swap']::offer_kind[],450,'thamel',false,'',
  array['90000000-0000-4000-8000-000000000002/90000000-0000-4000-8000-000000000012.webp']) as bob_book \gset
+select pg_temp.reject($q$select save_listing(null,'90000000-0000-4000-8000-000000000012','good','',array['swap']::offer_kind[],null,'thamel',false,'',array[]::text[])$q$,'%there is no catalog cover%');
 select save_listing(null,'90000000-0000-4000-8000-000000000013','fair','Physical copy',array['giveaway']::offer_kind[],null,'pokhara',false,'',
- array['90000000-0000-4000-8000-000000000002/90000000-0000-4000-8000-000000000013.webp']) as gift_book \gset
+ array[]::text[]) as gift_book \gset
+select pg_temp.check_that((select photo is null and cover_url like 'https://images.isbndb.com/%' from discover_books(mode=>'giveaway') where id=:'gift_book'),'Cover-only listing uses the trusted catalog cover');
+select save_listing(:'gift_book',null,'fair','Physical copy',array['giveaway']::offer_kind[],null,'pokhara',false,'',
+ array['90000000-0000-4000-8000-000000000002/90000000-0000-4000-8000-000000000013.webp']);
+select pg_temp.check_that((select photo is not null from discover_books(mode=>'giveaway') where id=:'gift_book'),'Owner can replace catalog cover with a photo');
+select save_listing(:'gift_book',null,'fair','Physical copy',array['giveaway']::offer_kind[],null,'pokhara',false,'',array[]::text[]);
+select pg_temp.check_that((select photo is null and cover_url is not null from discover_books(mode=>'giveaway') where id=:'gift_book'),'Owner can switch back to the catalog cover');
+
 select save_listing(:'bob_book',null,'like_new','Updated copy',array['sale','swap']::offer_kind[],500,'thamel',true,'Fiction',
  array['90000000-0000-4000-8000-000000000002/90000000-0000-4000-8000-000000000012.webp']);
 select pg_temp.check_that((select price=500 and condition='like_new' and delivery from book_listings where id=:'bob_book'),'Owner can edit a listing');

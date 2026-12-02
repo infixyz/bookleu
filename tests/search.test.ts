@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { rankBookSuggestions } from "../lib/search-suggestions.ts";
-import { searchIsbnDb, searchOpenLibrary } from "../lib/catalog.ts";
+import { fetchIsbnDbEdition, searchIsbnDb, searchOpenLibrary } from "../lib/catalog.ts";
 
 test("marketplace suggestions rank title prefixes first and collapse duplicate copies", () => {
   const books = [
@@ -63,7 +63,7 @@ test("ISBNdb fallback authenticates on the server and maps edition fields", asyn
     requests.push(requested);
     assert.equal(new Headers(options.headers).get("Authorization"),"server-test-key");
     assert.equal(options.redirect,"error");
-    const book = {title:"The Little Prince",authors:["Antoine de Saint-Exupéry"],isbn13:"9780156012195",date_published:"2000-05-15",publisher:"Harcourt",language:"en"};
+    const book = {title:"The Little Prince",authors:["Antoine de Saint-Exupéry"],isbn13:"9780156012195",date_published:"2000-05-15",publisher:"Harcourt",language:"en",image:"https://images.isbndb.com/covers/21/95/9780156012195.jpg"};
     return Response.json(requested.pathname.startsWith("/book/") ? {book} : {books:[book,book,{...book,title:"Le Petit Prince",isbn13:"9782070612758",language:"fr"},{...book,isbn13:"9780470040896",language:null}]});
   });
   const title = await searchIsbnDb("The Little Prince");
@@ -74,5 +74,8 @@ test("ISBNdb fallback authenticates on the server and maps edition fields", asyn
   assert.equal(requests[1]?.pathname,"/book/9780156012195");
   assert.equal(title[0]?.isbnDb?.year,"2000");
   assert.equal(title[0]?.isbnDb?.publisher,"Harcourt");
+  assert.equal(title[0]?.cover_url,"https://images.isbndb.com/covers/21/95/9780156012195.jpg");
+  assert.equal((await fetchIsbnDbEdition("9780156012195"))?.cover_url,title[0]?.cover_url);
+  assert.equal(await fetchIsbnDbEdition("9780470040896"),null);
   assert.ok(!JSON.stringify(title).includes("server-test-key"));
 });

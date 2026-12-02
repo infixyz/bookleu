@@ -8,8 +8,8 @@ export function BookCards({items,viewer=false,next="/"}:{items:DiscoveryListing[
   return <div className="cards">{items.map(x=>{
     const image=x.photo?"/api/photos/"+x.photo:safeCover(x.cover_url);
     return <article className="card" key={x.id}><Link href={"/books/"+x.id}>
-      <div className="card-image">{image?<img src={image} alt="" loading="lazy"/>:<BookOpen size={40}/>}</div>
-      <div className="card-body"><div className="cluster">{x.offers.map(o=><span key={o} className="tag">{offerLabels[o]}</span>)}</div>
+      <div className="card-image">{image?<img className={x.photo?undefined:"catalog-image"} src={image} alt="" loading="lazy"/>:<BookOpen size={40}/>}</div>
+      <div className="card-body"><div className="cluster">{image&&!x.photo&&<span className="tag">Catalog cover</span>}{x.offers.map(o=><span key={o} className="tag">{offerLabels[o]}</span>)}</div>
       <h3>{x.title}</h3><p>{x.authors.join(", ")}</p>
       {x.price&&<strong>{priceLabel(x.price)}</strong>}
       <p className="cluster"><MapPin size={14}/>{x.distance_km==null?x.pickup_label:`${Number(x.distance_km).toFixed(1)} km away`}</p><p>{label(x.condition)}</p></div></Link>

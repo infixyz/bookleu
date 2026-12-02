@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { adminDatabase, database, oauthNextCookie, session } from "@/lib/supabase";
 import { conditions, neighborhoods, offers, safePath, sorts, publicImage } from "@/lib/domain";
-import { fetchEdition } from "@/lib/catalog";
+import { fetchEdition, fetchIsbnDbEdition } from "@/lib/catalog";
 
 type Feedback = { error?: string; success?: string };
 const uuid = z.uuid();
@@ -107,17 +107,22 @@ export async function saveProfile(_prev: Feedback, form: FormData): Promise<Feed
 async function catalogId(db: Awaited<ReturnType<typeof reader>>["db"], userId: string, f: FormData) {
   const id = uuid.safeParse(value(f,"book_id"));
   if (id.success) return id.data;
-  const external = value(f,"external_id");
+  const isbndb = value(f,"isbndb_id");
+  const external = isbndb || value(f,"external_id");
   if (external) {
+    const source = isbndb ? "isbndb" : "open_library";
+    if (isbndb ? !/^(?:\d{9}[\dX]|\d{13})$/.test(external) : !/^OL\d{1,15}M$/.test(external)) {
+      throw new Error("Choose a valid edition or enter it manually.");
+    }
     const admin = adminDatabase();
     if (!admin) throw new Error("Catalog import requires a server-side Supabase key. Manual entry is available.");
-    const found = await admin.from("books").select("id").eq("external_source","open_library").eq("external_id",external).maybeSingle();
+    const found = await admin.from("books").select("id").eq("external_source",source).eq("external_id",external).maybeSingle();
     if (found.data) return found.data.id as string;
-    const metadata = await fetchEdition(external);
-    if (!metadata) throw new Error("Open Library could not verify this edition. Try again or enter it manually.");
+    const metadata = isbndb ? await fetchIsbnDbEdition(external) : await fetchEdition(external);
+    if (!metadata) throw new Error("The catalog could not verify this edition. Try again or enter it manually.");
     const inserted = await admin.from("books").upsert(metadata,{onConflict:"external_source,external_id",ignoreDuplicates:true});
     if (inserted.error) throw new Error("The catalog could not save this edition.");
-    const saved = await admin.from("books").select("id").eq("external_source","open_library").eq("external_id",external).single();
+    const saved = await admin.from("books").select("id").eq("external_source",source).eq("external_id",external).single();
     if (saved.data) return saved.data.id as string;
     throw new Error("The catalog could not retrieve this edition.");
   }
@@ -146,7 +151,7 @@ export async function saveListing(_prev: Feedback, form: FormData): Promise<Feed
   const uploaded=form.getAll("uploaded_images").map(String);
   const keep=target?form.getAll("keep_images").map(String):[];
   const photos=[...keep,...uploaded];
-  if (photos.length<1 || photos.length>5 || photos.some(path=>!isOwnPhoto(path,user.id))) return {error:"Include one to five physical copy photos."};
+  if (photos.length>5 || photos.some(path=>!isOwnPhoto(path,user.id))) return {error:"Upload up to five valid photos of your copy."};
   let catalog: string | null;
   try { catalog=target?null:await catalogId(db,user.id,form); }
   catch(e) { return {error:(e as Error).message}; }

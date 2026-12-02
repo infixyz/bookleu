@@ -15,8 +15,11 @@ test("OAuth redirects accept only same-origin navigation", ()=>{
   assert.equal(safePath("/requests?direction=incoming"),"/requests?direction=incoming");
 });
 
-test("covers are limited to an HTTPS Open Library origin", ()=>{
+test("catalog covers are limited to trusted HTTPS image origins", ()=>{
   assert.equal(safeCover("https://covers.openlibrary.org/b/id/123-M.jpg"),"https://covers.openlibrary.org/b/id/123-M.jpg");
+  assert.equal(safeCover("https://images.isbndb.com/covers/21/95/9780156012195.jpg"),"https://images.isbndb.com/covers/21/95/9780156012195.jpg");
+  assert.equal(safeCover("https://images.isbndb.com:8080/foo"),null);
+  assert.equal(safeCover("https://books@images.isbndb.com/foo"),null);
   assert.equal(safeCover("https://covers.openlibrary.org.example.net/cover"),null);
   assert.equal(safeCover("http://covers.openlibrary.org/cover"),null);
 });

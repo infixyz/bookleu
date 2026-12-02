@@ -12,6 +12,7 @@ export default async function BookDetail({params}:{params:Promise<{id:string}>})
   if(!l||!l.books) notFound();
   const book=l.books as unknown as {title:string;authors:string[];description:string|null;cover_url:string|null;edition:string|null;language:string|null;publisher:string|null;publication_year:number|null;isbn_10:string|null;isbn_13:string|null};
   const images=(l.listing_images as {id:string;sort_order:number}[]).sort((a,b)=>a.sort_order-b.sort_order).map(i=>"/api/photos/"+i.id);
+  const image=images[0] ?? safeCover(book.cover_url);
   const [wishlist,reviews,owned]=await Promise.all([user?db.from("wishlists").select("book_id").eq("user_id",user.id).eq("book_id",l.book_id).maybeSingle():null,
     db.from("book_reviews").select("rating,review,reviewer_id,profiles(display_name)").eq("book_id",l.book_id).order("created_at",{ascending:false}).limit(20),
     user?db.rpc("own_listings",{target:id}):null,
@@ -21,7 +22,10 @@ export default async function BookDetail({params}:{params:Promise<{id:string}>})
   return <div className="shell page stack">
     <Link className="muted" href="/#discover">← Discover books</Link>
     <div className="detail-grid"><div className="stack">
-      {images[0]||safeCover(book.cover_url)?<img className="detail-photo" src={images[0]??safeCover(book.cover_url)!} alt={"Physical copy of "+book.title}/>:<div className="card-image detail-photo"><BookOpen size={50}/></div>}
+      {image?<figure>
+        <img className={"detail-photo"+(images.length?"":" catalog-image")} src={image} alt={(images.length?"Physical copy of ":"Catalog cover of ")+book.title}/>
+        {!images.length && <figcaption className="muted">Catalog cover</figcaption>}
+      </figure>:<div className="card-image detail-photo"><BookOpen size={50}/></div>}
       {images.length>1&&<div className="photo-strip">{images.slice(1).map((img,i)=><a href={img} key={img} target="_blank" rel="noreferrer"><img src={img} alt={"Copy photo "+(i+2)}/></a>)}</div>}
     </div><section className="panel stack">
       <div className="cluster">{(l.offers as (keyof typeof offerLabels)[]).map(x=><span className="tag" key={x}>{offerLabels[x]}</span>)}<span className="tag">{label(l.status)}</span></div>

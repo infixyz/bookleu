@@ -45,7 +45,8 @@ export function safeCover(cover?: string | null) {
   if (!cover) return null;
   try {
     const url = new URL(cover);
-    return url.protocol === "https:" && url.hostname === "covers.openlibrary.org" ? url.href : null;
+    const catalogHost = url.hostname === "covers.openlibrary.org" || url.hostname === "images.isbndb.com";
+    return catalogHost && url.protocol === "https:" && !url.port && !url.username && !url.password ? url.href : null;
   } catch { return null; }
 }
 

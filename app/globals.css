@@ -148,3 +148,6 @@ summary::-webkit-details-marker { display:none; }
 .search-suggestions li svg { flex: none; color: var(--muted); }
 .search-suggestions li:hover, .search-suggestions li[aria-selected="true"] { background: var(--soft); }
 .search-suggestions small { display: block; color: var(--muted); }
+
+.catalog-cover-preview { width: 65px; height: 92px; object-fit: contain; border-radius: 4px; background: var(--soft); }
+.detail-photo.catalog-image, .card-image img.catalog-image { object-fit: contain; }

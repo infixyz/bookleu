@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowLeftRight, BookOpen, Compass, Gift, MapPin, SlidersHorizontal, Tag } from "lucide-react";
 import { setDiscovery } from "@/app/actions";
@@ -9,34 +10,53 @@ import { conditions,label,neighborhoods,offerLabels,sortLabels,sorts } from "@/l
 import { discoveryQuery, type Params } from "@/lib/discovery-search";
 import { DiscoverySearch } from "./discovery-search";
 export type { Params } from "@/lib/discovery-search";
-export async function Discovery({params,searchPage=false}:{params:Params;searchPage?:boolean}) {
-  const {db,user,str,args}=await discoveryQuery(params);
-  const {area,radius,ordering:sort,mode,quality,term,availability,page_offset:offset}=args;
-  const path=searchPage?"/search":"/";
-  const existing=new URLSearchParams();
-  for(const key of Object.keys(params)) if(str(key)) existing.set(key,str(key));
-  const link=(changes:Record<string,string>)=>{
-    const query=new URLSearchParams(existing);
-    for(const [k,v] of Object.entries(changes)) {if(v)query.set(k,v);else query.delete(k);}
+type DiscoveryQuery = Awaited<ReturnType<typeof discoveryQuery>>;
+type DiscoveryLink = (changes: Record<string,string>) => string;
+
+function LoadingBooks() {
+  return <div className="panel listing-loading" role="status">Loading books…</div>;
+}
+
+async function PreferredHeroLocation({query,href}: {query: Promise<DiscoveryQuery>; href: string}) {
+  const {args:{area}} = await query;
+  return <Link className="button hero-location" href={href}><MapPin size={17}/>{neighborhoods.find(n=>n[0]===area)?.[1]??"Set your location"}</Link>;
+}
+
+export function Discovery({params,searchPage=false}:{params:Params;searchPage?:boolean}) {
+  const query = discoveryQuery(params);
+  const path = searchPage ? "/search" : "/";
+  const existing = new URLSearchParams();
+  for (const [key,value] of Object.entries(params)) if (typeof value==="string" && value) existing.set(key,value.slice(0,120));
+  const link: DiscoveryLink = changes => {
+    const query = new URLSearchParams(existing);
+    for (const [k,v] of Object.entries(changes)) {if(v)query.set(k,v);else query.delete(k);}
     return path+(query.size?"?"+query.toString():"");
   };
-  const locationLink=link({location:"choose"})+"#location";
-  const searchTerm=term.replace(/[%_]/g,"").trim();
-  const [results,byName,byUsername]=await Promise.all([
-    db?.rpc("discover_books",args),
-    db&&searchTerm?db.from("profiles").select("username,display_name").not("username","is",null).ilike("display_name","%"+searchTerm+"%").limit(8):null,
-    db&&searchTerm?db.from("profiles").select("username,display_name").ilike("username","%"+searchTerm.replace(/^@/,"")+"%").limit(8):null,
-  ]);
-  const readers=[...new Map([...(byName?.data??[]),...(byUsername?.data??[])].map(r=>[r.username,r])).values()].slice(0,8);
-  const items=(results?.data??[]) as DiscoveryListing[];
-  const areaLabel=neighborhoods.find(n=>n[0]===area)?.[1];
+  const locationLink = link({location:"choose"})+"#location";
   return <div className="shell">
-    {!searchPage&&<section className="hero"><div className="eyebrow"><MapPin size={15}/> The neighborhood book marketplace</div>
+    {!searchPage && <section className="hero"><div className="eyebrow"><MapPin size={15}/> The neighborhood book marketplace</div>
       <h1>Good books.<br/><em>New chapters.</em></h1>
       <p>Discover, swap, and share secondhand books with readers near you.</p>
       <div className="hero-actions"><Link className="button button-accent" href="#discover">Explore books <ArrowDown size={16}/></Link>
-      <Link className="button hero-location" href={locationLink}><MapPin size={17}/>{areaLabel??"Set your location"}</Link></div>
+      <Suspense fallback={<Link className="button hero-location" href={locationLink}><MapPin size={17}/>Set your location</Link>}>
+        <PreferredHeroLocation query={query} href={locationLink}/>
+      </Suspense></div>
     </section>}
+    <Suspense fallback={<section id="discover" className="discovery"><LoadingBooks/></section>}>
+      <DiscoveryContent query={query} searchPage={searchPage} link={link} locationLink={locationLink} path={path}/>
+    </Suspense>
+  </div>;
+}
+
+async function DiscoveryContent({query,searchPage,link,locationLink,path}:{
+  query: Promise<DiscoveryQuery>; searchPage: boolean; link: DiscoveryLink; locationLink: string; path: string;
+}) {
+  const data = await query;
+  const {db,str,args}=data;
+  const {area,radius,ordering:sort,mode,quality,term,availability}=args;
+  const areaLabel=neighborhoods.find(n=>n[0]===area)?.[1];
+  const searchTerm=term.replace(/[%_]/g,"").trim();
+  return <>
     {str("location")==="choose"&&<section className="panel stack mt-5" id="location"><h2>Find books near you</h2><p className="muted">Choose the neighborhood and distance you want to browse.</p>
       <form action={setDiscovery} className="stack"><input type="hidden" name="next" value={link({offset:""})}/><LocationField initial={area}/>
       <label className="field">Discovery radius (km)<input name="radius" type="number" min="1" max="250" required defaultValue={radius}/></label><div><Button>Confirm location</Button></div></form></section>}
@@ -64,12 +84,34 @@ export async function Discovery({params,searchPage=false}:{params:Params;searchP
           <label className="field">Max price (NPR)<input type="number" name="max" min={1} defaultValue={str("max")}/></label>
         </div><div className="cluster"><Button>Apply filters</Button><Link className="button button-ghost" href={path+"#discover"}>Clear filters</Link></div></form>
       </details>
-      {!!readers.length&&<section className="panel stack mb-4"><h3>Readers</h3><div className="cluster">{readers.map(r=><Link key={r.username} className="pill" href={"/u/"+r.username}>{r.display_name} · @{r.username}</Link>)}</div></section>}
+      {db && searchTerm && <Suspense fallback={null}><MatchingReaders db={db} term={searchTerm}/></Suspense>}
+      <Suspense fallback={<LoadingBooks/>}><ListingResults data={data} link={link} path={path}/></Suspense>
+    </section>
+  </>;
+}
+
+async function MatchingReaders({db,term}:{db: NonNullable<DiscoveryQuery["db"]>; term: string}) {
+  const [byName,byUsername] = await Promise.all([
+    db.from("profiles").select("username,display_name").not("username","is",null).ilike("display_name","%"+term+"%").limit(8),
+    db.from("profiles").select("username,display_name").ilike("username","%"+term.replace(/^@/,"")+"%").limit(8),
+  ]);
+  const readers = [...new Map([...(byName.data??[]),...(byUsername.data??[])].map(r=>[r.username,r])).values()].slice(0,8);
+  if (!readers.length) return null;
+  return <section className="panel stack mb-4"><h3>Readers</h3><div className="cluster">
+    {readers.map(r=><Link key={r.username} className="pill" href={"/u/"+r.username}>{r.display_name} · @{r.username}</Link>)}
+  </div></section>;
+}
+
+async function ListingResults({data,link,path}:{data: DiscoveryQuery; link: DiscoveryLink; path: string}) {
+  const {db,user,str,args} = data;
+  const {area,term,page_offset:offset} = args;
+  const results = await db?.rpc("discover_books",args);
+  const items = (results?.data ?? []) as DiscoveryListing[];
+  return <>
       {items.length?(str("view")==="map"?<ListingMap items={items.map(({id,title,pickup_id})=>({id,title,pickup_id}))} origin={area??""}/>:<BookCards items={items} viewer={!!user} next={link({})}/>):<div className="empty"><div><div className="empty-icon"><BookOpen size={26}/></div>
         <h3>{!db?"The shelves are still empty":results?.error?"Listings are unavailable":term?"No matching listings":"No books on this shelf yet"}</h3>
         <p>{!db?"Connect Supabase to browse and publish real listings.":results?.error?"Try again in a moment.":term?"Try a different title, author, or ISBN, or change your filters.":"Try a wider radius or list a book for another reader."}</p>
         {db&&!results?.error&&<Link className="button button-outline" href={term?path+"#discover":"/listings/new"}>{term?"Clear search":"List a book"}</Link>}</div></div>}
       {(offset>0||items.length===24)&&<div className="cluster mt-4">{offset>0&&<Link className="button button-outline" href={link({offset:String(Math.max(0,offset-24))})+"#discover"}>Previous</Link>}{items.length===24&&offset<2400&&<Link className="button button-outline" href={link({offset:String(offset+24)})+"#discover"}>Next page</Link>}</div>}
-    </section>
-  </div>;
+  </>;
 }

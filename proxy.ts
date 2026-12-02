@@ -28,7 +28,8 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  await db.auth.getUser();
+  // Refresh expired sessions here. Server-side authorization still uses getUser().
+  await db.auth.getClaims();
   return response;
 }
 

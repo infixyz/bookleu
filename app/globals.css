@@ -151,3 +151,6 @@ summary::-webkit-details-marker { display:none; }
 
 .catalog-cover-preview { width: 65px; height: 92px; object-fit: contain; border-radius: 4px; background: var(--soft); }
 .detail-photo.catalog-image, .card-image img.catalog-image { object-fit: contain; }
+
+.header-links-placeholder { width: 58px; }
+.listing-loading { min-height: 140px; display: grid; place-items: center; color: var(--muted); }

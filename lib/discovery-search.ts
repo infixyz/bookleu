@@ -5,8 +5,7 @@ import { session } from "./supabase";
 export type Params = Record<string, string | string[] | undefined>;
 
 export async function discoveryQuery(params: Params) {
-  const { db, user } = await session();
-  const jar = await cookies();
+  const [{ db, user }, jar] = await Promise.all([session(), cookies()]);
   const settings = user && db ? (await db.from("user_settings")
     .select("location_id,discovery_sort,radius_km").eq("user_id",user.id).maybeSingle()).data : null;
   const str = (key: string) => typeof params[key] === "string" ? params[key].slice(0,120) : "";

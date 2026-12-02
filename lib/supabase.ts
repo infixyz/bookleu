@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
@@ -25,8 +26,8 @@ export function adminDatabase() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false } });
 }
 
-export async function session() {
+export const session = cache(async () => {
   const db = await database();
   const { data } = db ? await db.auth.getUser() : { data: null };
   return { db, user: data?.user ?? null };
-}
+});

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpen, Bell, Compass, Heart, Library, Mail, MapPin, Moon, Plus, Search, UserRound } from "lucide-react";
@@ -11,9 +12,36 @@ export const metadata: Metadata = {
   description: "Discover, swap and share secondhand books with readers in your neighborhood.",
 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { db, user } = await session();
-  const notice = user && db ? await db.from("notifications").select("id",{head:true,count:"exact"}).is("read_at",null) : null;
+type Account = ReturnType<typeof session>;
+type Database = NonNullable<Awaited<Account>["db"]>;
+
+async function RequestsLink({account}: {account: Account}) {
+  return (await account).user ? <Link href="/requests">Requests</Link> : null;
+}
+
+function NotificationLink({unread=false}: {unread?: boolean}) {
+  return <Link aria-label={unread ? "Unread notifications" : "Notifications"} className="icon-button header-private" href="/notifications">
+    <Bell size={19}/>{unread && <i className="notice-dot"/>}
+  </Link>;
+}
+
+async function UnreadNotifications({db}: {db: Database}) {
+  const {data} = await db.from("notifications").select("id").is("read_at",null).limit(1);
+  return <NotificationLink unread={!!data?.length}/>;
+}
+
+async function AccountLinks({account}: {account: Account}) {
+  const {db,user} = await account;
+  if (!user || !db) return <Link className="login-link" href="/login">Sign in</Link>;
+  return <>
+    <Link aria-label="Messages" className="icon-button header-private" href="/messages"><Mail size={19}/></Link>
+    <Suspense fallback={<NotificationLink/>}><UnreadNotifications db={db}/></Suspense>
+    <Link href="/account" className="icon-button header-private" aria-label="Profile"><UserRound size={19}/></Link>
+  </>;
+}
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const account = session();
   return <html lang="en" suppressHydrationWarning><body>
     <script dangerouslySetInnerHTML={{__html:"try{document.documentElement.dataset.theme=localStorage.getItem('bookden-theme')||'light'}catch{}"}} />
     <header className="site-header"><div className="shell header-inner">
@@ -22,14 +50,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Link className="nav-active" href="/"><Compass size={16}/> Discover</Link>
         <Link href="/search"><Search size={16}/> Search</Link>
         <Link href="/shelf"><Library size={16}/> My Bookshelf</Link>
-        {user && <Link href="/requests">Requests</Link>}
+        <Suspense fallback={null}><RequestsLink account={account}/></Suspense>
       </nav>
       <div className="header-actions">
         <ThemeButton icon={<Moon size={18}/>}/>
-        {user ? <><Link aria-label="Messages" className="icon-button header-private" href="/messages"><Mail size={19}/></Link>
-        <Link aria-label={notice?.count ? "Unread notifications" : "Notifications"} className="icon-button header-private" href="/notifications"><Bell size={19}/>{!!notice?.count && <i className="notice-dot"/>}</Link>
-        <Link href="/account" className="icon-button header-private" aria-label="Profile"><UserRound size={19}/></Link></> :
-        <Link className="login-link" href="/login">Sign in</Link>}
+        <Suspense fallback={<span className="header-links-placeholder" aria-hidden="true"/>}><AccountLinks account={account}/></Suspense>
         <Link className="button button-primary add-link" href="/listings/new"><Plus size={17}/> List a book</Link>
       </div>
     </div></header>

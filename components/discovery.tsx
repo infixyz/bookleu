@@ -108,7 +108,7 @@ async function ListingResults({data,link,path}:{data: DiscoveryQuery; link: Disc
   const results = await db?.rpc("discover_books",args);
   const items = (results?.data ?? []) as DiscoveryListing[];
   return <>
-      {items.length?(str("view")==="map"?<ListingMap items={items.map(({id,title,pickup_id})=>({id,title,pickup_id}))} origin={area??""}/>:<BookCards items={items} viewer={!!user} next={link({})}/>):<div className="empty"><div><div className="empty-icon"><BookOpen size={26}/></div>
+      {items.length?(str("view")==="map"?<ListingMap items={items.map(({id,title,pickup_id,photo,cover_url})=>({id,title,pickup_id,photo,cover_url}))} origin={area??""}/>:<BookCards items={items} viewer={!!user} next={link({})}/>):<div className="empty"><div><div className="empty-icon"><BookOpen size={26}/></div>
         <h3>{!db?"The shelves are still empty":results?.error?"Listings are unavailable":term?"No matching listings":"No books on this shelf yet"}</h3>
         <p>{!db?"Connect Supabase to browse and publish real listings.":results?.error?"Try again in a moment.":term?"Try a different title, author, or ISBN, or change your filters.":"Try a wider radius or list a book for another reader."}</p>
         {db&&!results?.error&&<Link className="button button-outline" href={term?path+"#discover":"/listings/new"}>{term?"Clear search":"List a book"}</Link>}</div></div>}

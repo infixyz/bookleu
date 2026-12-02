@@ -13,7 +13,7 @@ async function json<T>(path:string):Promise<T|null> {
   } catch { return null; }
 }
 const cover=(id:number|undefined)=>id&&id>0?`https://covers.openlibrary.org/b/id/${id}-M.jpg`:null;
-const clean=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
+const clean=(value:unknown,max:number)=>typeof value==="string"?value.replaceAll(String.fromCharCode(0),"").trim().slice(0,max):"";
 const numeric=(value:unknown)=>typeof value==="number"&&Number.isFinite(value)?value:undefined;
 export function isEnglishLanguage(value: unknown) {
   const code = clean(value,40).toLowerCase().split("/").at(-1) ?? "";

@@ -104,6 +104,21 @@ export async function saveProfile(_prev: Feedback, form: FormData): Promise<Feed
   redirect("/account");
 }
 
+function catalogWriteError(error: {code?: string; message: string}, source: string) {
+  const code = error.code ?? "unknown";
+  console.warn("Catalog write failed", {source, code});
+  if (code === "PGRST205" || code === "42P01") {
+    return new Error("Bookleu could not find the catalog table in Supabase. Check the connected project and database migrations.");
+  }
+  if (source === "isbndb" && error.code === "23514" && error.message.includes("books_external_source_check")) {
+    return new Error("This database needs the catalog-cover migration before it can save ISBNdb editions. Apply migration 008 or enter the book manually with a photo.");
+  }
+  if (["42501","PGRST301","PGRST302","PGRST303"].includes(code) || error.message === "Invalid API key") {
+    return new Error("Bookleu could not write to the catalog. Check the server’s Supabase service-role key, or enter the book manually.");
+  }
+  return new Error("The catalog could not save this edition. Try again or choose Enter manually.");
+}
+
 async function catalogId(db: Awaited<ReturnType<typeof reader>>["db"], userId: string, f: FormData) {
   const id = uuid.safeParse(value(f,"book_id"));
   if (id.success) return id.data;
@@ -117,12 +132,17 @@ async function catalogId(db: Awaited<ReturnType<typeof reader>>["db"], userId: s
     const admin = adminDatabase();
     if (!admin) throw new Error("Catalog import requires a server-side Supabase key. Manual entry is available.");
     const found = await admin.from("books").select("id").eq("external_source",source).eq("external_id",external).maybeSingle();
+    if (found.error) throw catalogWriteError(found.error,source);
     if (found.data) return found.data.id as string;
     const metadata = isbndb ? await fetchIsbnDbEdition(external) : await fetchEdition(external);
     if (!metadata) throw new Error("The catalog could not verify this edition. Try again or enter it manually.");
-    const inserted = await admin.from("books").upsert(metadata,{onConflict:"external_source,external_id",ignoreDuplicates:true});
-    if (inserted.error) throw new Error("The catalog could not save this edition.");
+    const inserted = await admin.from("books").upsert(metadata,{onConflict:"external_source,external_id",ignoreDuplicates:true}).select("id").maybeSingle();
+    if (inserted.error) throw catalogWriteError(inserted.error,source);
+    if (inserted.data) return inserted.data.id as string;
+
+    // If another listing imported this edition concurrently, use its existing record.
     const saved = await admin.from("books").select("id").eq("external_source",source).eq("external_id",external).single();
+    if (saved.error) throw catalogWriteError(saved.error,source);
     if (saved.data) return saved.data.id as string;
     throw new Error("The catalog could not retrieve this edition.");
   }
@@ -157,6 +177,9 @@ export async function saveListing(_prev: Feedback, form: FormData): Promise<Feed
   catch(e) { return {error:(e as Error).message}; }
   const result=await db.rpc("save_listing",{target:target||null,catalog,physical_condition:condition.data,details:value(form,"description").slice(0,2000),modes:modes.data,asking,pickup:pickup.data,
     delivers:form.has("delivery"),preferences:value(form,"swap_preferences").slice(0,500),photos});
+  if (result.error?.code === "P0001" && result.error.message === "Add one to five photos" && !photos.length) {
+    return {error:"This database needs migration 008 to list a book using its catalog cover. Upload a photo or apply the migration."};
+  }
   if (result.error) return feedback(result.error);
   revalidatePath("/");
   redirect("/books/"+result.data);

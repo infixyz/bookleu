@@ -13,17 +13,41 @@ test("marketplace suggestions rank title prefixes first and collapse duplicate c
   assert.deepEqual(rankBookSuggestions(books,"great").map(book => book.title), ["Great Expectations","The Great Gatsby","A GREAT Day"]);
 });
 
-test("Open Library uses a fresh request timeout and accepts work edition keys", async (t) => {
+test("Open Library verifies missing edition metadata using a fresh timeout", async (t) => {
   const signals: (AbortSignal | null | undefined)[] = [];
-  t.mock.method(globalThis,"fetch",async (_url: string,options: RequestInit) => {
+  t.mock.method(globalThis,"fetch",async (input: string,options: RequestInit) => {
     signals.push(options.signal);
-    return Response.json({docs:[{title:"Seto Dharti",author_name:["Amar Neupane"],editions:{docs:[]},edition_key:["OL12345M"]}]});
+    const url = new URL(input);
+    if (url.pathname === "/books/OL12345M.json") {
+      return Response.json({title:"The Little Prince",languages:[{key:"/languages/eng"}]});
+    }
+    if (url.pathname === "/books/OL12346M.json") {
+      return Response.json({title:"Le Petit Prince",languages:[{key:"/languages/fre"}]});
+    }
+    assert.equal(url.searchParams.get("lang"),"en");
+    assert.match(url.searchParams.get("q") ?? "",/AND language:eng$/);
+    return Response.json({docs:[
+      {title:"Le Petit Prince",author_name:["Antoine de Saint-Exupéry"],editions:{docs:[]},edition_key:["OL12345M"]},
+      {title:"Le Petit Prince",author_name:["Antoine de Saint-Exupéry"],edition_key:["OL12346M"]},
+    ]});
   });
-  const first = await searchOpenLibrary("Seto");
-  await searchOpenLibrary("Dharti");
-  assert.equal(first[0]?.external_id,"OL12345M");
+  const found = await searchOpenLibrary("Little Prince");
+  assert.deepEqual(found.map(book=>[book.external_id,book.title]),[["OL12345M","The Little Prince"]]);
+  assert.equal(new Set(signals).size,3);
   assert.ok(signals.every(signal => signal instanceof AbortSignal && !signal.aborted));
-  assert.notEqual(signals[0],signals[1]);
+});
+
+test("Open Library uses the English edition title and drops translated or unverified editions", async (t) => {
+  t.mock.method(globalThis,"fetch",async () => Response.json({docs:[{
+    title:"Le Petit Prince",author_name:["Antoine de Saint-Exupéry"],
+    editions:{docs:[
+      {key:"/books/OL12345M",title:"Le Petit Prince",language:["fre"]},
+      {key:"/books/OL12346M",title:"The Little Prince",language:["eng"]},
+      {key:"/books/OL12347M",title:"El principito"},
+    ]},
+  }]}));
+  const found = await searchOpenLibrary("Little Prince");
+  assert.deepEqual(found.map(book=>book.title),["The Little Prince"]);
 });
 
 test("ISBNdb fallback authenticates on the server and maps edition fields", async (t) => {
@@ -40,7 +64,7 @@ test("ISBNdb fallback authenticates on the server and maps edition fields", asyn
     assert.equal(new Headers(options.headers).get("Authorization"),"server-test-key");
     assert.equal(options.redirect,"error");
     const book = {title:"The Little Prince",authors:["Antoine de Saint-Exupéry"],isbn13:"9780156012195",date_published:"2000-05-15",publisher:"Harcourt",language:"en"};
-    return Response.json(requested.pathname.startsWith("/book/") ? {book} : {books:[book,book]});
+    return Response.json(requested.pathname.startsWith("/book/") ? {book} : {books:[book,book,{...book,title:"Le Petit Prince",isbn13:"9782070612758",language:"fr"},{...book,isbn13:"9780470040896",language:null}]});
   });
   const title = await searchIsbnDb("The Little Prince");
   const exact = await searchIsbnDb("978-0-15-601219-5");

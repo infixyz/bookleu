@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { session } from "@/lib/supabase";
-import { searchIsbnDb, searchOpenLibrary } from "@/lib/catalog";
+import { isEnglishLanguage, searchIsbnDb, searchOpenLibrary } from "@/lib/catalog";
 export async function GET(request:Request) {
   const term=new URL(request.url).searchParams.get("q")?.trim()??"";
   if (term.length<2||term.length>120) return NextResponse.json({suggestions:[]});
@@ -9,8 +9,15 @@ export async function GET(request:Request) {
   const allowance=await db.rpc("allow_catalog_search");
   if(allowance.error) return NextResponse.json({error:"The catalog could not be reached."},{status:503});
   if(!allowance.data) return NextResponse.json({error:"Too many searches. Try again in a minute."},{status:429});
-  const [local,external]=await Promise.all([db.rpc("local_book_search",{term}),searchOpenLibrary(term)]);
-  const rows=(local?.data??[]) as {id:string;external_id:string|null;title:string;authors:string[];cover_url:string|null;edition:string|null;publication_year:number|null;isbn_13:string|null}[];
+  const localSearch = async () => {
+    const {data} = await db.rpc("local_book_search",{term});
+    const rows = (data ?? []) as {id:string;external_id:string|null;title:string;authors:string[];cover_url:string|null;edition:string|null;publication_year:number|null;isbn_13:string|null}[];
+    if (!rows.length) return rows;
+    const languages = await db.from("books").select("id,language").in("id",rows.map(row => row.id));
+    const english = new Set(languages.data?.filter(row => isEnglishLanguage(row.language)).map(row => row.id));
+    return rows.filter(row => english.has(row.id));
+  };
+  const [rows,external] = await Promise.all([localSearch(), searchOpenLibrary(term)]);
   const known=new Set(rows.map(b=>b.external_id));
   const knownIsbns=new Set(rows.map(b=>b.isbn_13));
   const fallback=external.length ? [] : await searchIsbnDb(term);

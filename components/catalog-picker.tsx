@@ -25,7 +25,7 @@ export function CatalogPicker() {
         const data=await res.json();
         if(abort.signal.aborted) return;
         setItems(data.suggestions);
-        setStatus(data.suggestions.length?"":"No editions found. Try another search or enter the book manually.");
+        setStatus(data.suggestions.length?"":"No English editions found. Try another search or enter the book manually.");
       } catch {if(!abort.signal.aborted)setStatus("The catalog is unavailable. Manual entry is available.");}
     },320);
     return ()=>{clearTimeout(timer);abort.abort();};
@@ -42,7 +42,7 @@ export function CatalogPicker() {
       <Button type="button" variant="outline" onClick={()=>setPicked(null)}>Change</Button>
       <input type="hidden" name="book_id" value={picked.id??""}/><input type="hidden" name="external_id" value={picked.external_id??""}/>
     </div>:<>
-    <label className="field">Search by title, author or ISBN<span className="search-input"><Search size={18}/><input value={query} maxLength={120} onChange={e=>{setQuery(e.target.value);setItems([]);setStatus("");}} placeholder="Search the book catalog" autoComplete="off"/></span></label>
+    <label className="field">Search by title, author or ISBN<span className="search-input"><Search size={18}/><input value={query} maxLength={120} onChange={e=>{setQuery(e.target.value);setItems([]);setStatus("");}} placeholder="Search for an English edition" autoComplete="off"/></span></label>
     {status&&<p role="status" className="muted">{status}</p>}
     {!!items.length&&<ul className="stack catalog-results">{items.map(x=><li key={x.id??x.external_id??x.isbnDb?.isbn}>
       <button type="button" className="catalog-item" onClick={()=>{

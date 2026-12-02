@@ -13,21 +13,65 @@ async function json<T>(path:string):Promise<T|null> {
 const cover=(id:number|undefined)=>id&&id>0?`https://covers.openlibrary.org/b/id/${id}-M.jpg`:null;
 const clean=(value:unknown,max:number)=>typeof value==="string"?value.trim().slice(0,max):"";
 const numeric=(value:unknown)=>typeof value==="number"&&Number.isFinite(value)?value:undefined;
-export async function searchOpenLibrary(term:string):Promise<Suggestion[]> {
-  type Doc={title?:string;author_name?:string[];cover_i?:number;edition_key?:string[];first_publish_year?:number;editions?:{docs?:{key?:string;title?:string;publish_date?:string[];isbn?:string[]}[]}};
-  const params=new URLSearchParams({q:term,limit:"7",fields:"title,author_name,cover_i,edition_key,first_publish_year,editions,editions.key,editions.title,editions.publish_date,editions.isbn"});
-  const found=await json<{docs?:Doc[]}>(`/search.json?${params}`);
-  const suggestions:Suggestion[]=[];
-  for (const work of found?.docs??[]) {
-    const editions = work.editions?.docs?.length ? work.editions.docs.slice(0,3) : (work.edition_key??[]).slice(0,1).map(key=>({key,title:work.title,publish_date:undefined,isbn:undefined}));
+export function isEnglishLanguage(value: unknown) {
+  const code = clean(value,40).toLowerCase().split("/").at(-1) ?? "";
+  return code === "eng" || code === "english" || /^en(?:[-_][a-z]{2,8})?$/.test(code);
+}
+
+type SearchEdition = {key?: string; title?: string; language?: string[]; publish_date?: string[]; isbn?: string[]; cover_i?: number};
+type SearchWork = {author_name?: string[]; edition_key?: string[]; editions?: {docs?: SearchEdition[]}};
+
+export async function searchOpenLibrary(term: string): Promise<Suggestion[]> {
+  const number = isbn(term);
+  const query = number ? "isbn:" + number : "(" + term.replace(/[+!(){}\[\]^"~*?:\\/&|\-]/g, "\\$&") + ")";
+  const params = new URLSearchParams({
+    q: query + " AND language:eng",
+    lang: "en",
+    limit: "7",
+    fields: "author_name,edition_key,editions,editions.key,editions.title,editions.language,editions.publish_date,editions.isbn,editions.cover_i",
+  });
+  const found = await json<{docs?: SearchWork[]}>(`/search.json?${params}`);
+  const confirmed: Suggestion[] = [];
+  const unverified: {id: string; authors: string[]}[] = [];
+  const seen = new Set<string>();
+
+  for (const work of found?.docs ?? []) {
+    const authors = (work.author_name ?? []).slice(0,15).map(name => clean(name,80)).filter(Boolean);
+    const editions: SearchEdition[] = work.editions?.docs?.length
+      ? work.editions.docs.slice(0,3)
+      : (work.edition_key ?? []).slice(0,1).map(key => ({key}));
     for (const edition of editions) {
-      const id=edition.key?.split("/").at(-1);
-      if (!id||!/^OL\d+M$/.test(id)||suggestions.some(s=>s.external_id===id)) continue;
-      suggestions.push({external_id:id,title:clean(edition.title||work.title,250),authors:(work.author_name??[]).slice(0,15).map(a=>clean(a,80)),
-        cover_url:cover(work.cover_i),edition:[edition.publish_date?.[0]??work.first_publish_year,edition.isbn?.[0]].filter(Boolean).join(" · ")});
+      const id = edition.key?.split("/").at(-1);
+      if (!id || !/^OL\d{1,15}M$/.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      const title = clean(edition.title,250);
+      if (title && edition.language?.length) {
+        if (!edition.language.every(isEnglishLanguage)) continue;
+        confirmed.push({
+          external_id: id, title, authors,
+          cover_url: cover(edition.cover_i),
+          edition: [edition.publish_date?.[0], edition.isbn?.[0]].filter(Boolean).join(" · "),
+        });
+      } else if (unverified.length < 3 && !edition.language?.some(language => !isEnglishLanguage(language))) {
+        unverified.push({id, authors});
+      }
     }
   }
-  return suggestions.filter(x=>x.title).slice(0,12);
+
+  if (confirmed.length) return confirmed.slice(0,12);
+
+  // Search sometimes omits edition-level fields. Confirm the language from the edition itself.
+  const checked = await Promise.all(unverified.map(async ({id, authors}) => {
+    const edition = await json<OpenBook>(`/books/${id}.json`);
+    const title = clean(edition?.title,250);
+    if (!title || !edition?.languages?.length || !edition.languages.every(language => isEnglishLanguage(language.key))) return [];
+    return [{
+      external_id: id, title, authors,
+      cover_url: cover(edition.covers?.[0]),
+      edition: [edition.publish_date, edition.isbn_13?.[0] ?? edition.isbn_10?.[0]].filter(Boolean).join(" · "),
+    }];
+  }));
+  return checked.flat();
 }
 export async function fetchEdition(id:string) {
   if (!/^OL\d{1,15}M$/.test(id)) return null;
@@ -73,7 +117,7 @@ export async function searchIsbnDb(term: string): Promise<Suggestion[]> {
     for (const record of records.slice(0,8)) {
       const title = clean(record?.title,250);
       const number = isbn(record?.isbn13) || isbn(record?.isbn);
-      if (!title || !number || results.some(book => book.isbnDb?.isbn === number)) continue;
+      if (!title || !number || !isEnglishLanguage(record.language) || results.some(book => book.isbnDb?.isbn === number)) continue;
       const authors = Array.isArray(record.authors) ? record.authors.slice(0,15).map((name: unknown) => clean(name,80)).filter(Boolean) : [];
       const year = String(record.date_published ?? "").match(/^([12][0-9]{3})(?:[-T]|$)/)?.[1] ?? "";
       results.push({
